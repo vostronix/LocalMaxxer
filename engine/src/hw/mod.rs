@@ -18,7 +18,8 @@ impl HwReport {
     }
 
     pub fn compute_gpu(&self) -> Option<&gpu::GpuInfo> {
-        self.primary_gpu().filter(|g| g.discrete || cfg!(target_os = "macos"))
+        let env = std::env::var("LMX_IGPU").ok();
+        self.primary_gpu().filter(|g| gpu_eligible(g, self.ram.total_bytes, env.as_deref()))
     }
 
     pub fn to_json(&self) -> Json {
@@ -87,4 +88,83 @@ pub fn bench(hw: &HwReport, mut progress: impl FnMut(&str, f64)) -> BenchReport 
     }
     progress("done", 1.0);
     out
+}
+
+fn gpu_eligible(g: &gpu::GpuInfo, ram_total_bytes: u64, igpu_env: Option<&str>) -> bool {
+    if g.discrete || cfg!(target_os = "macos") {
+        return true;
+    }
+    if !g.integrated {
+        return false;
+    }
+    match igpu_env.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some("0" | "false" | "off" | "no") => false,
+        Some("1" | "true" | "on" | "yes") => true,
+        _ => {
+            let capable = g.int8_dot_accel || g.coop_matrix_usable();
+            let usable = g.usable_vram_bytes();
+            let has_memory = ram_total_bytes >= (15u64 << 30) || usable >= (8u64 << 30);
+            capable && usable >= (4u64 << 30) && has_memory
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GIB: u64 = 1 << 30;
+
+    fn igpu(usable_gib: u64, int8_dot: bool, coop: bool) -> gpu::GpuInfo {
+        gpu::GpuInfo {
+            vendor_id: 0x1002,
+            integrated: true,
+            vram_bytes: usable_gib * GIB,
+            vram_budget_bytes: Some(usable_gib * GIB),
+            int8_dot_accel: int8_dot,
+            int8_packed_mixed_accel: coop,
+            coop_matrix_ext: coop,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn capable_igpu_enabled_on_16gb_plus_host() {
+        let radeon_780m = igpu(30, true, true);
+        assert!(gpu_eligible(&radeon_780m, 47 * GIB, None));
+        assert!(!gpu_eligible(&radeon_780m, 47 * GIB, Some("0")));
+
+        let mid_apu = igpu(6, true, false);
+        assert!(gpu_eligible(&mid_apu, 16 * GIB, None));
+    }
+
+    #[test]
+    fn weak_or_low_memory_igpu_falls_back_to_cpu() {
+        let old_igpu = igpu(8, false, false);
+        assert!(!gpu_eligible(&old_igpu, 32 * GIB, None));
+        assert!(gpu_eligible(&old_igpu, 32 * GIB, Some("1")));
+
+        let tiny_vram = igpu(2, true, true);
+        assert!(!gpu_eligible(&tiny_vram, 32 * GIB, None));
+
+        let low_ram_laptop = igpu(4, true, false);
+        assert!(!gpu_eligible(&low_ram_laptop, 8 * GIB, None));
+    }
+
+    #[test]
+    fn software_vulkan_device_rejected() {
+        let sw = gpu::GpuInfo {
+            vram_bytes: 16 * GIB,
+            vram_budget_bytes: Some(16 * GIB),
+            int8_dot_accel: true,
+            ..Default::default()
+        };
+        assert!(!gpu_eligible(&sw, 32 * GIB, Some("1")));
+    }
+
+    #[test]
+    fn discrete_gpu_always_eligible() {
+        let dgpu = gpu::GpuInfo { discrete: true, vram_bytes: 8 * GIB, ..Default::default() };
+        assert!(gpu_eligible(&dgpu, 8 * GIB, Some("0")));
+    }
 }

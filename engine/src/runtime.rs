@@ -679,7 +679,7 @@ pub fn load(id: &str, threads: usize, context: usize, prefer: Option<&str>, turb
                 }
             }
             None => {
-                slow = Some("no dedicated graphics card with Vulkan was found".into());
+                slow = Some("no supported Vulkan GPU was found".into());
                 None
             }
         }

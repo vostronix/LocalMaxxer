@@ -299,9 +299,11 @@ pub fn tier(hw: &HwReport, b: &Budget) -> Tier {
         "16gb+"
     };
     let ram = (hw.ram.installed_bytes as f64 / GIB).round();
+    let integrated = hw.compute_gpu().map(|g| g.integrated).unwrap_or(false);
     let headline = match gpu_class {
         _ if cfg!(target_os = "macos") => format!("{} · {ram:.0}GB unified memory", hw.cpu.brand),
         "cpu" => format!("CPU-only PC · {ram:.0}GB RAM"),
+        c if integrated => format!("{} iGPU · {ram:.0}GB RAM", c.to_uppercase()),
         c => format!("{} GPU · {ram:.0}GB RAM", c.to_uppercase()),
     };
     Tier { gpu_class, headline, primary_target: gpu_class == "8gb" }
@@ -312,7 +314,8 @@ fn warnings(hw: &HwReport, b: &Budget) -> Vec<Json> {
     let mut add = |level: &str, title: &str, text: String| {
         w.push(Json::obj().set("level", level).set("title", title).set("text", text));
     };
-    if b.measured && !b.cpu_only && b.pcie_gbs < 9.0 {
+    let integrated = hw.compute_gpu().map(|g| g.integrated).unwrap_or(false);
+    if b.measured && !b.cpu_only && !integrated && b.pcie_gbs < 9.0 {
         add(
             "info",
             "Narrow GPU link",
