@@ -92,9 +92,10 @@ final class OpenAiRequest {
     }
     final pictures = <Uint8List>[];
     final text = _content(json['content'], '$at.content', pictures);
-    if (pictures.isNotEmpty && role != 'user') {
+    // Agents answer a tool call with an image when they open an image file.
+    if (pictures.isNotEmpty && role != 'user' && role != 'tool') {
       throw ApiException.badRequest(
-        'Only user messages can have images.',
+        'Only user and tool messages can have images.',
         param: '$at.content',
       );
     }

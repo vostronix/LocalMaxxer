@@ -319,6 +319,47 @@ void main() {
     expect((await reply).$1, 200);
   });
 
+  test('gives images from tools to the engine', () async {
+    final reply = api.call(
+      '/chat/completions',
+      body: {
+        'messages': [
+          {'role': 'user', 'content': 'Look at x.png'},
+          {
+            'role': 'assistant',
+            'tool_calls': [
+              {
+                'id': 'c1',
+                'type': 'function',
+                'function': {'name': 'read_file', 'arguments': '{}'},
+              },
+            ],
+          },
+          {
+            'role': 'tool',
+            'tool_call_id': 'c1',
+            'content': [
+              {
+                'type': 'image_url',
+                'image_url': {'url': 'data:image/png;base64,BwgJ'},
+              },
+            ],
+          },
+        ],
+      },
+    );
+    final request = await api.request();
+    expect((request['messages']! as List).last, {
+      'role': 'tool',
+      'content': '<|image_pad|>',
+      'images': [
+        {'key': 'p7', 'w': 32, 'h': 32},
+      ],
+    });
+    api.done(request['id']);
+    expect((await reply).$1, 200);
+  });
+
   test('requests wait in line', () async {
     final first = api.call('/chat/completions', body: _ask);
     final firstId = (await api.request())['id'];

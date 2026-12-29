@@ -40,7 +40,8 @@ curl http://127.0.0.1:8642/v1/chat/completions \
 - **Supported:** streaming, function calling, images, `response_format`,
   `reasoning_effort`, `temperature`, `top_p`, `top_k`, `max_tokens` and `stop`.
   The model is asked for JSON, but not forced to write it.
-- **Images** have to be base64 data URLs. Web addresses are not loaded.
+- **Images** have to be base64 data URLs, in user or tool messages. Web addresses
+  are not loaded.
 - **One at a time:** requests wait in line, also for the chats in the app.
   Asking for another model switches the loaded one.
 - **Safety:** it is off by default, always needs the key, and only this PC can

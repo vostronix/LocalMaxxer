@@ -1227,7 +1227,9 @@ pub fn chat_prompt_full(tok: &Tokenizer, messages: &[ChatMessage], effort: Effor
             }
             "tool" => {
                 ids.push(start);
-                ids.extend(tok.encode(&format!("tool\n{}\n", m.content)));
+                let mut shown = m.clone();
+                shown.content.push('\n');
+                with_pictures(tok, "tool\n", &shown, &mut ids)?;
                 ids.push(end);
                 ids.extend(tok.encode("\n"));
             }
