@@ -1,0 +1,28 @@
+name: local_maxxer
+description: "A minimal Flutter app using presented_bloc."
+
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  presented_bloc: 1.0.0
+  material_ui: ^1.11.0
+  file_selector: ^1.1.0
+  path: ^1.9.1
+  url_launcher: ^6.3.3
+  markdown: ^7.4.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
