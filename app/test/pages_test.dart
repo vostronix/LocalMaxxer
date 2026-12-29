@@ -56,4 +56,38 @@ void main() {
       });
     }
   }
+
+  testWidgets('copies the model name for the API', (tester) async {
+    final app = TestApp(
+      settings: const AppSettings(
+        isOnboarded: true,
+        isApiOn: true,
+        apiKey: 'emberaide-0123456789',
+      ),
+    );
+    await start(tester, app);
+    app.cubit.goNamed(EmberaideRouteSettings.settings);
+    await tester.pumpAndSettle();
+    final tile = find.widgetWithText(ListTile, qwenModelId);
+    await tester.scrollUntilVisible(
+      tile,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Model name for Qwen 4'), findsOneWidget);
+    // Only models that are downloaded can be used.
+    expect(find.text(lfmModelId), findsNothing);
+    await tester.tap(
+      find.descendant(of: tile, matching: find.byTooltip('Copy')),
+    );
+    await tester.pump();
+    expect(app.system.copied, [qwenModelId]);
+    await stop(tester);
+  });
 }

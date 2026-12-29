@@ -1,6 +1,15 @@
 import 'package:emberaide/barrel.dart';
 
 @immutable
+final class ApiModelTileData {
+  const ApiModelTileData({required this.id, required this.label});
+
+  /// The name programs put in their config file.
+  final String id;
+  final String label;
+}
+
+@immutable
 final class SkillTileData {
   const SkillTileData({
     required this.id,
@@ -113,6 +122,13 @@ final class SettingsViewModel
   bool get isApiOpen => _settings.isApiOpen;
   String get apiUrlLabel => 'Base URL';
   List<String> get apiUrls => _app.apiServer.urls;
+  List<ApiModelTileData> get apiModels => [
+    for (final id in cubit.app<EmberaideAppCubit>().apiModels)
+      ApiModelTileData(
+        id: id,
+        label: 'Model name for ${AppTexts.modelName(id)}',
+      ),
+  ];
   String get apiKeyLabel => 'API key';
   String get apiKey {
     final key = _settings.apiKey ?? '';

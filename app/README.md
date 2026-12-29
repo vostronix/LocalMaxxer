@@ -27,7 +27,7 @@ In Zed it is the task **Build Flatpak**. It needs `flatpak`, `flatpak-builder`,
 ## API server
 
 Turn on **Settings → API server**, and programs that support the OpenAI API can
-use your models. Copy the base URL and the key from there:
+use your models. Copy the base URL, the model name and the key from there:
 
 ```sh
 curl http://127.0.0.1:8642/v1/chat/completions \

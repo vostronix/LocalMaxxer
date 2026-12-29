@@ -112,6 +112,16 @@ final class SettingsView
                   onPressed: () => cubit.copyText(url),
                 ),
               ),
+            for (final model in viewModel.apiModels)
+              ListTile(
+                title: Text(model.id),
+                subtitle: Text(model.label),
+                trailing: IconButton(
+                  tooltip: viewModel.copyTooltip,
+                  icon: const Icon(Icons.copy),
+                  onPressed: () => cubit.copyText(model.id),
+                ),
+              ),
             ListTile(
               title: Text(viewModel.apiKey),
               subtitle: Text(viewModel.apiKeyLabel),
