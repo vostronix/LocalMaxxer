@@ -1,6 +1,5 @@
 node_modules/
 engine/target/
-release/
 *.part
 *.gguf
 *.log
