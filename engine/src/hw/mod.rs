@@ -18,7 +18,7 @@ impl HwReport {
     }
 
     pub fn compute_gpu(&self) -> Option<&gpu::GpuInfo> {
-        let env = std::env::var("LMX_IGPU").ok();
+        let env = std::env::var("EMBERAIDE_IGPU").ok();
         self.primary_gpu().filter(|g| gpu_eligible(g, self.ram.total_bytes, env.as_deref()))
     }
 

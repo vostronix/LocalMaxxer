@@ -77,14 +77,14 @@ fn count_records(path: &Path, ntap: usize, h: usize) -> usize {
 
 pub fn run(args: &[String]) -> Result<(), String> {
     let (Some(path), Some(corpus), Some(out_dir)) = (args.first(), args.get(1), args.get(2)) else {
-        return Err("usage: lmx-engine turbo-data <first-shard.gguf> <corpus.jsonl> <out-dir> [max-conversations] [max-tokens]".into());
+        return Err("usage: emberaide-engine turbo-data <first-shard.gguf> <corpus.jsonl> <out-dir> [max-conversations] [max-tokens]".into());
     };
     let max_convs: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(usize::MAX);
     let max_len: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(2048);
     let threads = (crate::compute_threads() / 2).max(1);
     pool::init(threads);
     crate::os::below_normal_process();
-    let duty: f64 = std::env::var("LMX_DUTY").ok().and_then(|v| v.parse().ok()).unwrap_or(0.6f64).clamp(0.1, 1.0);
+    let duty: f64 = std::env::var("EMBERAIDE_DUTY").ok().and_then(|v| v.parse().ok()).unwrap_or(0.6f64).clamp(0.1, 1.0);
     let tok = tokenizer::Tokenizer::from_gguf(&gguf::Gguf::open(path)?)?;
     let model = Arc::new(model::Model::load(Path::new(path), threads)?);
     let h = model.cfg.hidden;
@@ -112,7 +112,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
     eprintln!("writing {} ({} conversations already there) · gentle mode: {} threads, below-normal priority, working {:.0}% of the time", out_path.display(), done, threads, duty * 100.0);
     let reader = std::io::BufReader::new(std::fs::File::open(corpus).map_err(|e| format!("{corpus}: {e}"))?);
-    let limit: f64 = std::env::var("LMX_DATA_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    let limit: f64 = std::env::var("EMBERAIDE_DATA_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
     let t0 = Instant::now();
     let (mut convs, mut toks, mut agree, mut masked) = (0usize, 0usize, 0usize, 0usize);
     for (li, line) in reader.lines().enumerate() {

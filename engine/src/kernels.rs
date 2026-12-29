@@ -107,7 +107,7 @@ pub fn k_path(ty: u32, cols: usize) -> bool {
 
 fn exact() -> bool {
     static EXACT: OnceLock<bool> = OnceLock::new();
-    *EXACT.get_or_init(|| std::env::var("LMX_EXACT").is_ok())
+    *EXACT.get_or_init(|| std::env::var("EMBERAIDE_EXACT").is_ok())
 }
 
 macro_rules! dispatch_k {
@@ -690,7 +690,7 @@ unsafe fn dot_q4k_q8k_n<const N: usize>(row: &[u8], qx: [&Q8K; N]) -> [f32; N] {
 }
 pub fn needs_q8(ty: u32) -> bool {
     static EXACT: OnceLock<bool> = OnceLock::new();
-    has_avx2() && matches!(ty, 2 | 8 | 12 | 39) && !*EXACT.get_or_init(|| std::env::var("LMX_EXACT").is_ok())
+    has_avx2() && matches!(ty, 2 | 8 | 12 | 39) && !*EXACT.get_or_init(|| std::env::var("EMBERAIDE_EXACT").is_ok())
 }
 
 fn has_avx2() -> bool {

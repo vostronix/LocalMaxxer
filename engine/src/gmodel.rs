@@ -261,7 +261,7 @@ fn groups(n: usize, per: usize) -> u32 {
 
 impl GpuModel {
     pub fn load(cpu: Arc<Model>, gpu_index: usize, max_t: usize, vram_budget: u64, draft: bool) -> Result<GpuModel, String> {
-        if cpu.cfg.gemma && std::env::var("LMX_GEMMA_GPU").is_err() {
+        if cpu.cfg.gemma && std::env::var("EMBERAIDE_GEMMA_GPU").is_err() {
             return Err("Gemma 4 runs on the CPU until its GPU path is fixed".into());
         }
         let dense: Vec<bool> = (0..cpu.cfg.n_layer).map(|l| l < cpu.cfg.leading_dense || !cpu.weights().any(|(n, _)| *n == format!("blk.{l}.ffn_gate_inp.weight"))).collect();
@@ -274,7 +274,7 @@ impl GpuModel {
         let mut w = HashMap::new();
         let mut names: Vec<&String> = cpu.weights().map(|(n, _)| n).collect();
         names.sort();
-        let side8: u32 = std::env::var("LMX_SIDE8").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
+        let side8: u32 = std::env::var("EMBERAIDE_SIDE8").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
         for name in names {
             if name.contains("_exps.") || name == "per_layer_token_embd.weight" || name == "token_embd.weight" {
                 continue;
@@ -443,7 +443,7 @@ impl GpuModel {
             sc.insert(name, B { a, b });
         }
         let mut bank_sc: HashMap<&'static str, B> = HashMap::new();
-        if std::env::var("LMX_NOPIPE").is_err() {
+        if std::env::var("EMBERAIDE_NOPIPE").is_err() {
             for &(name, n) in &sizes {
                 let (a, b) = g.buffer((NB * n.max(1) * 4) as u64)?;
                 bank_sc.insert(name, B { a, b });
@@ -513,7 +513,7 @@ impl GpuModel {
             tp,
             brope: NB * (dm.r + dm.rd + dm.pe + dm.h) + meta_len,
         };
-        let kv_q8 = dm.hd % 64 == 0 && std::env::var("LMX_KVF16").is_err();
+        let kv_q8 = dm.hd % 64 == 0 && std::env::var("EMBERAIDE_KVF16").is_err();
         let kv_row = (0..c.n_layer).map(|l| { let (hd, nkv) = if c.gemma { (c.head_dims[l], c.kv_heads[l]) } else { (dm.hd, dm.nkv) }; if kv_q8 { nkv * (hd + hd / 16) } else { nkv * hd * 2 } }).max().unwrap_or(0);
         let min_slot = (0..c.n_layer).map(|l| cpu.expert_bytes(moe_l(l), 0).iter().map(|p| p.len()).sum::<usize>()).min().unwrap_or(0);
         let kv_pt = ((min_slot.next_multiple_of(256) / (2 * kv_row)) / 4 * 4).max(64);
@@ -658,11 +658,11 @@ impl GpuModel {
         class_size.sort_unstable();
         class_size.dedup();
         let layer_class: Vec<usize> = layer_size.iter().map(|s| class_size.iter().position(|x| x == s).unwrap_or(0)).collect();
-        let margin = std::env::var("LMX_MARGIN_MB").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(if cfg!(target_os = "macos") { (vram_budget / 5 >> 20).clamp(1200, 2500) } else if cfg!(target_os = "linux") { 800 } else { 400 }) << 20;
+        let margin = std::env::var("EMBERAIDE_MARGIN_MB").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(if cfg!(target_os = "macos") { (vram_budget / 5 >> 20).clamp(1200, 2500) } else if cfg!(target_os = "linux") { 800 } else { 400 }) << 20;
         let dfl_plan = draft;
         let mtp_extra = if mtp || dfl_plan { state_bytes.iter().map(|s| s.1).sum::<u64>() * if dfl_plan { DF_CK } else { 1 } + (8 * c.vocab * 4) as u64 } else { 0 } + if dfl_plan { 520u64 << 20 } else { 0 };
         let free = vram_budget.saturating_sub(g.vram_used + margin + mtp_extra);
-        let cap = std::env::var("LMX_SLOTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(usize::MAX);
+        let cap = std::env::var("EMBERAIDE_SLOTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(usize::MAX);
         let n_attn = kc.iter().filter(|k| k.is_some()).count();
         let kv_need = n_attn * max_pages;
         let mut slots = Vec::new();
@@ -691,7 +691,7 @@ impl GpuModel {
         }
         let n = slots.len();
         let stream_slot = layer_size.iter().copied().max().unwrap_or(0) as usize;
-        let stream_n = std::env::var("LMX_STREAM").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(48);
+        let stream_n = std::env::var("EMBERAIDE_STREAM").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(48);
         let stream_cap = stream_slot * stream_n;
         let stream = if gpu_exp && stream_cap > 0 { Some(g.host_buffer(stream_cap as u64)?) } else { None };
         let mut gm = GpuModel {
@@ -758,11 +758,11 @@ impl GpuModel {
             ck_n: 1,
             want_argmax: false,
             want_all: false,
-            lam: std::env::var("LMX_CBIAS").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.2),
-            prot: std::env::var("LMX_CPROT").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(5),
-            draft_vocab: std::env::var("LMX_DRAFTV").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(65536),
+            lam: std::env::var("EMBERAIDE_CBIAS").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.2),
+            prot: std::env::var("EMBERAIDE_CPROT").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(5),
+            draft_vocab: std::env::var("EMBERAIDE_DRAFTV").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(65536),
             drafter: None,
-            tap_mode: match std::env::var("LMX_TAP").as_deref() { Ok("mean") => 1, Ok("s0") => 2, Ok("s1") => 3, Ok("s2") => 4, Ok("s3") => 5, _ => if cpu.cfg.hc <= 1 { 1 } else { 0 } },
+            tap_mode: match std::env::var("EMBERAIDE_TAP").as_deref() { Ok("mean") => 1, Ok("s0") => 2, Ok("s1") => 3, Ok("s2") => 4, Ok("s3") => 5, _ => if cpu.cfg.hc <= 1 { 1 } else { 0 } },
             tap_row: 0,
             tap_layers: Vec::new(),
             tap_buf: None,
@@ -804,7 +804,7 @@ impl GpuModel {
         if gpu_exp && n > 0 {
             gm.pick_moe()?;
         }
-        if gpu_exp && n > 0 && std::env::var("LMX_NOZS").is_err() {
+        if gpu_exp && n > 0 && std::env::var("EMBERAIDE_NOZS").is_err() {
             let stride = (128 + 2 * dm.h + 63) & !63;
             let mail = gm.g.mailbox_buffer(((c.n_layer * ZT * stride + 64 + dm.pe) * 4) as u64)?;
             unsafe { std::ptr::write_bytes(mail.2, 0, (c.n_layer * ZT * stride + 64 + dm.pe) * 4) };
@@ -829,7 +829,7 @@ impl GpuModel {
                 let per = t0.elapsed().as_secs_f64() / calib as f64;
                 iters = ((0.25 / per.max(1e-9)) as u64).clamp(20_000, 1_000_000) as u32;
                 total = ((1.0 / per.max(1e-9)) as u64).clamp(80_000, 4_000_000) as u32;
-                if let Some(v) = std::env::var("LMX_ZS_POLLS").ok().and_then(|v| v.parse::<u32>().ok()) {
+                if let Some(v) = std::env::var("EMBERAIDE_ZS_POLLS").ok().and_then(|v| v.parse::<u32>().ok()) {
                     iters = v.max(1);
                     total = iters.saturating_mul(4);
                 }
@@ -1039,7 +1039,7 @@ impl GpuModel {
 
     fn pick_head(&mut self) -> Result<(), String> {
         use std::sync::atomic::Ordering::Relaxed;
-        match std::env::var("LMX_MVX").as_deref() {
+        match std::env::var("EMBERAIDE_MVX").as_deref() {
             Ok("0") => return Ok(gpu::MVX.store(false, Relaxed)),
             Ok("1") => return Ok(gpu::MVX.store(true, Relaxed)),
             _ => {}
@@ -1076,7 +1076,7 @@ impl GpuModel {
 
     fn pick_moe(&mut self) -> Result<(), String> {
         let (h, ff, nu) = (self.dm.h, self.dm.ff, self.dm.nu.clamp(1, 8));
-        let forced = std::env::var("LMX_MOEK").ok();
+        let forced = std::env::var("EMBERAIDE_MOEK").ok();
         let mut pick: HashMap<[u32; 2], bool> = HashMap::new();
         for l in 0..self.exp_kind.len() {
             let k = self.exp_kind[l];
@@ -1526,7 +1526,7 @@ impl GpuModel {
             self.g.dispatch("attn_comb", &p, dm.nh as u32);
         } else if self.split && n <= ZT && sinks.is_none() {
             self.split_attn(kc.a, vc.a, pos0, n, win, scale);
-        } else if dm.nh / dm.nkv <= 8 && dm.hd <= 512 && std::env::var("LMX_OLDATTN").is_err() {
+        } else if dm.nh / dm.nkv <= 8 && dm.hd <= 512 && std::env::var("EMBERAIDE_OLDATTN").is_err() {
             self.g.dispatch("attn_gqa", &p, (n * dm.nkv) as u32);
         } else {
             self.g.dispatch("attn", &p, (n * dm.nh) as u32);
@@ -1638,7 +1638,7 @@ impl GpuModel {
         self.g.barrier();
         self.rms(eraw.a, &format!("blk.{ml}.nextn.enorm.weight"), en.a, dm.h, dm.h);
         self.rms(src_addr, &format!("blk.{ml}.nextn.hnorm.weight"), hn.a, dm.r, dm.h);
-        let h_first = std::env::var("LMX_MTP_HFIRST").is_ok();
+        let h_first = std::env::var("EMBERAIDE_MTP_HFIRST").is_ok();
         let hb4 = (dm.h * 4) as u64;
         for s in 0..dm.s {
             let base = (s * 2 * dm.h * 4) as u64;
@@ -1937,7 +1937,7 @@ impl GpuModel {
         if !self.marks.is_empty() {
             self.marks[l] = self.g.hand_over()?;
         }
-        if std::env::var("LMX_ZSBAR").is_ok() {
+        if std::env::var("EMBERAIDE_ZSBAR").is_ok() {
             self.g.barrier();
         }
         let from = l.checked_sub(self.lag).filter(|&f| self.late_ok(f));
@@ -2562,7 +2562,7 @@ impl GpuModel {
             self.put_host_u32(ho.meta + ho.tp, &tp);
             self.g.copy(hb, (ho.meta * 4) as u64, meta.b, 0, (ho.meta_len * 4) as u64);
             self.g.barrier();
-            let int8 = self.g.dot8 && std::env::var("LMX_DOT8").is_ok() && n > 8 && kg == 3 && kd == 3 && dm.h % 256 == 0 && dm.ff % 256 == 0 && self.act_mode() != 1;
+            let int8 = self.g.dot8 && std::env::var("EMBERAIDE_DOT8").is_ok() && n > 8 && kg == 3 && kd == 3 && dm.h % 256 == 0 && dm.ff % 256 == 0 && self.act_mode() != 1;
             if int8 {
                 let (mq, md, ms, hq, hd, hs) = (self.s("mq"), self.s("md"), self.s("ms"), self.s("hq"), self.s("hd"), self.s("hs"));
                 let total = n * dm.h / 32;
@@ -2702,10 +2702,10 @@ impl GpuModel {
             return Err(format!("context limit of {} tokens reached", self.max_t));
         }
         self.ensure_kv(pos0 + n)?;
-        if n > NB || (n >= PIPE_MIN && self.bank.is_some() && std::env::var("LMX_NOPIPE").is_err()) {
+        if n > NB || (n >= PIPE_MIN && self.bank.is_some() && std::env::var("EMBERAIDE_NOPIPE").is_err()) {
             return self.forward_pipe(sess, toks, want_logits);
         }
-        let defer = n == 1 && self.zs_live() && self.cpu.cfg.ple_layer.is_some() && self.may_defer() && std::env::var("LMX_NODEFER").is_err();
+        let defer = n == 1 && self.zs_live() && self.cpu.cfg.ple_layer.is_some() && self.may_defer() && std::env::var("EMBERAIDE_NODEFER").is_err();
         self.prologue_ex(toks, sess, defer);
         self.defer_ple = defer;
         self.ple_req = (toks[0], sess.h1, sess.h2);
@@ -2980,7 +2980,7 @@ impl GpuModel {
         let n = toks.len();
         let pos0 = sess.pos;
         let before = sess.clone();
-        let zs = n <= ZT && self.zs_live() && (n == 1 || std::env::var("LMX_NOZSN").is_err());
+        let zs = n <= ZT && self.zs_live() && (n == 1 || std::env::var("EMBERAIDE_NOZSN").is_err());
         let mut guarded = false;
         let relayed = zs && self.relayed();
         self.marks = if relayed { vec![0; c.n_layer] } else { Vec::new() };
@@ -3182,7 +3182,7 @@ impl GpuModel {
 impl GpuModel {
     pub fn attach_drafter(&mut self, dir: &std::path::Path) -> Result<(), String> {
         let vocab = self.cpu.cfg.vocab;
-        let dv = std::env::var("LMX_DVOCAB").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(65536).min(vocab);
+        let dv = std::env::var("EMBERAIDE_DVOCAB").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(65536).min(vocab);
         let d = crate::turbo::Drafter::load(&mut self.g, dir, dv)?;
         self.tap_layers = d.cfg.taps.clone();
         self.tap_buf = Some(B { a: d.s["taps"].a, b: d.s["taps"].b });
@@ -3466,7 +3466,7 @@ impl GpuModel {
     }
 
     pub fn start_warm_after(&mut self, wait: bool, delay_secs: u64, report: bool) {
-        if std::env::var("LMX_NOWARM").is_ok() {
+        if std::env::var("EMBERAIDE_NOWARM").is_ok() {
             if report {
                 warm_report_end();
             }
@@ -3484,7 +3484,7 @@ impl GpuModel {
         let total = crate::os::memory_status().map(|m| m.total).unwrap_or(0);
         let reserve = if cfg!(target_os = "linux") { (total / 6).max(3 << 30) } else { (total / 4).max(4 << 30) };
         let next = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let workers = std::env::var("LMX_WARMT").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(1);
+        let workers = std::env::var("EMBERAIDE_WARMT").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(1);
         let t0 = Instant::now();
         let handles: Vec<_> = (0..workers)
             .map(|w| {
@@ -3528,7 +3528,7 @@ impl GpuModel {
             for h in handles {
                 let _ = h.join();
             }
-            if std::env::var("LMX_WARMLOG").is_ok() {
+            if std::env::var("EMBERAIDE_WARMLOG").is_ok() {
                 eprintln!("warmed {} experts in {:.1}s", next.load(std::sync::atomic::Ordering::Relaxed).min(order.len()), t0.elapsed().as_secs_f64());
             }
             self.warm_stop.store(false, std::sync::atomic::Ordering::Relaxed);

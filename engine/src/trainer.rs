@@ -544,11 +544,11 @@ fn save(t: &mut Trainer, out: &Path, taps: &[usize]) -> Result<(), String> {
 
 pub fn run(args: &[String]) -> Result<(), String> {
     let (Some(path), Some(data), Some(out)) = (args.first(), args.get(1), args.get(2)) else {
-        return Err("usage: lmx-engine turbo-train <first-shard.gguf> <data-dir> <out-dir> [steps]".into());
+        return Err("usage: emberaide-engine turbo-train <first-shard.gguf> <data-dir> <out-dir> [steps]".into());
     };
     let steps: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(3000);
-    let duty: f64 = std::env::var("LMX_DUTY").ok().and_then(|v| v.parse().ok()).unwrap_or(0.6f64).clamp(0.1, 1.0);
-    let lr_max: f32 = std::env::var("LMX_LR").ok().and_then(|v| v.parse().ok()).unwrap_or(3e-4);
+    let duty: f64 = std::env::var("EMBERAIDE_DUTY").ok().and_then(|v| v.parse().ok()).unwrap_or(0.6f64).clamp(0.1, 1.0);
+    let lr_max: f32 = std::env::var("EMBERAIDE_LR").ok().and_then(|v| v.parse().ok()).unwrap_or(3e-4);
     let threads = (crate::compute_threads() / 2).max(1);
     pool::init(threads);
     crate::os::below_normal_process();

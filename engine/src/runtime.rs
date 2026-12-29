@@ -536,7 +536,7 @@ impl GpuState {
 }
 
 pub fn models_dir() -> PathBuf {
-    if let Ok(p) = std::env::var("LMX_MODELS") {
+    if let Ok(p) = std::env::var("EMBERAIDE_MODELS") {
         return PathBuf::from(p);
     }
     let exe = std::env::current_exe().unwrap_or_default();
@@ -599,7 +599,7 @@ pub fn find_variant(id: &str, prefer: Option<&str>) -> Option<PathBuf> {
 }
 
 pub fn drafter_dir(id: &str) -> Option<PathBuf> {
-    if std::env::var("LMX_NOTURBO").is_ok() {
+    if std::env::var("EMBERAIDE_NOTURBO").is_ok() {
         return None;
     }
     let rd = std::fs::read_dir(models_dir().join(id)).ok()?;
@@ -633,7 +633,7 @@ pub fn load(id: &str, threads: usize, context: usize, prefer: Option<&str>, turb
     }
     let model = Arc::new(model::Model::load(Path::new(&path), threads)?);
     let mut slow = None;
-    let gpu = if std::env::var("LMX_CPU").is_ok() {
+    let gpu = if std::env::var("EMBERAIDE_CPU").is_ok() {
         None
     } else {
         let probe = crate::hw::probe();
@@ -716,15 +716,18 @@ pub struct GenParams {
     pub tools: bool,
     pub name: bool,
     pub real: bool,
+    /// The request came from another program through the API: its messages are
+    /// used as they are, and text it already got is not taken back.
+    pub client: bool,
     pub form: Option<Arc<crate::form::Form>>,
 }
 
 impl GenParams {
     pub fn for_effort(effort: Effort, max_tokens: usize) -> GenParams {
         if effort == Effort::Off {
-            GenParams { effort, temp: 0.7, top_k: 20, top_p: 0.8, max_tokens, think_limit: 0, no_tools: false, act_first: false, twice: false, early: false, refused: Vec::new(), place: None, made: None, copy_ahead: false, summary: false, fold: false, plain: false, tools: false, name: false, real: false, form: None }
+            GenParams { effort, temp: 0.7, top_k: 20, top_p: 0.8, max_tokens, think_limit: 0, no_tools: false, act_first: false, twice: false, early: false, refused: Vec::new(), place: None, made: None, copy_ahead: false, summary: false, fold: false, plain: false, tools: false, name: false, real: false, client: false, form: None }
         } else {
-            GenParams { effort, temp: 1.0, top_k: 20, top_p: 0.95, max_tokens, think_limit: 0, no_tools: false, act_first: false, twice: false, early: false, refused: Vec::new(), place: None, made: None, copy_ahead: false, summary: false, fold: false, plain: false, tools: false, name: false, real: false, form: None }
+            GenParams { effort, temp: 1.0, top_k: 20, top_p: 0.95, max_tokens, think_limit: 0, no_tools: false, act_first: false, twice: false, early: false, refused: Vec::new(), place: None, made: None, copy_ahead: false, summary: false, fold: false, plain: false, tools: false, name: false, real: false, client: false, form: None }
         }
     }
 }
@@ -1973,7 +1976,7 @@ fn turn_once(engine: &Engine, id: &str, ids: &[u32], params: &GenParams, cancel:
         logits = logits.map(|l| weary(&l, &heard));
     }
     let mut next = logits.as_ref().map(|lg| pick(lg, &mut rng, true));
-    let watch = leads.len() < 3 && !params.summary && !params.act_first && !about_users(tok, ids);
+    let watch = leads.len() < 3 && !params.client && !params.summary && !params.act_first && !about_users(tok, ids);
     let mut strayed = None;
     if let (true, true, Some(tc)) = (params.act_first, next.is_some(), out.tc.0) {
         let mut lead = vec![tc];
@@ -2271,7 +2274,7 @@ pub fn look(engine: &Engine, model: &str, id: &str, messages: &mut [ChatMessage]
         return Ok(true);
     }
     if engine.gpu.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
-        return Err("Pictures need a graphics card that LocalMaxxer can use.".into());
+        return Err("Pictures need a graphics card that Emberaide can use.".into());
     }
     let slots: Vec<u32> = messages.iter().flat_map(|m| m.images.iter().copied()).collect();
     let mut last = usize::MAX;
@@ -2290,16 +2293,21 @@ pub fn look(engine: &Engine, model: &str, id: &str, messages: &mut [ChatMessage]
     }
 }
 
-pub fn generate(engine: Arc<Engine>, id: String, mut messages: Vec<ChatMessage>, mut params: GenParams, cancel: Arc<AtomicBool>) {
+pub fn generate(engine: Arc<Engine>, id: String, mut messages: Vec<ChatMessage>, mut params: GenParams, cancel: Arc<AtomicBool>, client_tools: Option<String>) {
     let _perf = crate::os::perf_hold();
-    let noted = engine.deep.is_none() && (params.plain || params.effort == Effort::Off && engine.tok.style != tokenizer::ChatStyle::Qwen4);
+    if client_tools.is_some() && !tokenizer::supports_tools(&engine.tok) {
+        ipc::send(&Json::obj().set("type", "error").set("id", &id).set("message", "This model cannot use tools."));
+        return;
+    }
+    params.tools = client_tools.is_some();
+    let noted = engine.deep.is_none() && !params.client && (params.plain || params.effort == Effort::Off && engine.tok.style != tokenizer::ChatStyle::Qwen4);
     if noted {
         messages.insert(0, ChatMessage::new("system", &plain_note(&engine, params.effort, params.plain)));
     }
-    if engine.deep.is_none() {
+    if engine.deep.is_none() && !params.client {
         messages.insert(noted as usize, ChatMessage::new("system", tools::STYLE));
     }
-    let mut ids = match tokenizer::chat_prompt(&engine.tok, &messages, params.effort) {
+    let mut ids = match tokenizer::chat_prompt_with(&engine.tok, &messages, params.effort, client_tools.as_deref()) {
         Ok(ids) => ids,
         Err(e) => {
             ipc::send(&Json::obj().set("type", "error").set("id", &id).set("message", e));
@@ -2317,7 +2325,7 @@ pub fn generate(engine: Arc<Engine>, id: String, mut messages: Vec<ChatMessage>,
     }
     match run_turn(&engine, &id, &ids, &params, &cancel, base_len) {
         Ok(t) => {
-            ipc::send(&Json::obj().set("type", "done").set("id", &id).set("cancelled", t.cancelled).set("stats", done_json(&t, t.n, t.secs, t.ttft_ms).set("parts", parts(&engine.tok, &messages, None, t.n))));
+            ipc::send(&Json::obj().set("type", "done").set("id", &id).set("cancelled", t.cancelled).set("calls", calls_json(&t.calls)).set("stats", done_json(&t, t.n, t.secs, t.ttft_ms).set("parts", parts(&engine.tok, &messages, client_tools.as_deref(), t.n))));
             if params.name && engine.deep.is_some() {
                 messages.push(ChatMessage::new("assistant", t.text.trim()));
                 name_chat(&engine, &id, &messages, params.effort, None, 0, idle_stop());
@@ -2350,6 +2358,13 @@ fn skip_tool(id: &str, cid: &str, cfg: &tools::AgentCfg, call: &tokenizer::ToolC
     ipc::send(&Json::obj().set("type", "tool_call").set("id", id).set("call", cid).set("name", call.name.as_str()).set("kind", tools::kind(&call.name)).set("label", cfg.label(&call.name)).set("args", args_json(call)));
     ipc::send(&Json::obj().set("type", "tool_result").set("id", id).set("call", cid).set("ok", false).set("title", title).set("detail", "").set("model", model_text).set("ms", 0u64));
     tools::ToolOut::err(title, model_text)
+}
+
+fn calls_json(calls: &[tokenizer::ToolCall]) -> Vec<Json> {
+    calls
+        .iter()
+        .map(|c| Json::obj().set("name", c.name.as_str()).set("args", Json::Obj(c.args.iter().map(|(k, v)| (k.clone(), Json::from(v.as_str()))).collect())))
+        .collect()
 }
 
 fn args_json(c: &tokenizer::ToolCall) -> Json {
@@ -2650,7 +2665,7 @@ pub fn generate_agent(engine: Arc<Engine>, id: String, mut messages: Vec<ChatMes
             messages = s.with(&format!("{PC_TASK}{task}"));
         }
         if first_turn {
-            ipc::send(&Json::obj().set("type", "skill").set("id", &id).set("name", "pc").set("label", "PC Maxxer"));
+            ipc::send(&Json::obj().set("type", "skill").set("id", &id).set("name", "pc").set("label", "PC Control"));
         }
         1
     } else if video_skill {

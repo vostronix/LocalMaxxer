@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Emberaide
+GenericName=Local AI
+Comment=Fast local AI for everyday GPUs
+Exec=emberaide
+Icon=io.github.vostronix.emberaide
+Terminal=false
+Categories=Development;Utility;
+StartupWMClass=io.github.vostronix.emberaide

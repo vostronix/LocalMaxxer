@@ -167,7 +167,7 @@ impl Gpu {
             let _ = qf;
             let new = props.api_version >= vk::make_api_version(0, 1, 3, 0);
             (
-                new && q13.shader_integer_dot_product == vk::TRUE && !cfg!(target_os = "macos") && std::env::var("LMX_NODOT8").is_err(),
+                new && q13.shader_integer_dot_product == vk::TRUE && !cfg!(target_os = "macos") && std::env::var("EMBERAIDE_NODOT8").is_err(),
                 new && q13.subgroup_size_control == vk::TRUE && q13.compute_full_subgroups == vk::TRUE,
                 q12.subgroup_broadcast_dynamic_id == vk::TRUE,
             )
@@ -243,10 +243,10 @@ impl Gpu {
         let share = std::iter::once(qfam).chain(tfam).collect();
         let range = [vk::PushConstantRange { stage_flags: vk::ShaderStageFlags::COMPUTE, offset: 0, size: 128 }];
         let layout = unsafe { dev.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().push_constant_ranges(&range), None) }.map_err(|e| e.to_string())?;
-        let mut g = Gpu { dev, queue, pool, cmd, fence, alt, slot: 0, mem, layout, pipes: HashMap::new(), forms: HashMap::new(), staging: None, owned: Vec::new(), arena: Vec::new(), name, vram_used: 0, chunk: ARENA_CHUNK, held: None, recording: false, pending: false, stage_used: 0, t_submit: 0.0, t_fence: 0.0, sync_all: std::env::var("LMX_SYNC").is_ok(), coherent_amd, dot8, prof: None, mm_part: 0, mvi_q: 0, mvi_d: 0, mvi_s: 0, mvi_next: 0, tag: None, wave, porter, relay, share, _vkc: vkc };
+        let mut g = Gpu { dev, queue, pool, cmd, fence, alt, slot: 0, mem, layout, pipes: HashMap::new(), forms: HashMap::new(), staging: None, owned: Vec::new(), arena: Vec::new(), name, vram_used: 0, chunk: ARENA_CHUNK, held: None, recording: false, pending: false, stage_used: 0, t_submit: 0.0, t_fence: 0.0, sync_all: std::env::var("EMBERAIDE_SYNC").is_ok(), coherent_amd, dot8, prof: None, mm_part: 0, mvi_q: 0, mvi_d: 0, mvi_s: 0, mvi_next: 0, tag: None, wave, porter, relay, share, _vkc: vkc };
         g.staging = Some(g.alloc_raw(STAGING, Mem::Upload)?);
         g.mm_part = g.buffer(MM_PART)?.0;
-        if std::env::var("LMX_PROF").is_ok() && fams[qfam as usize].timestamp_valid_bits > 0 {
+        if std::env::var("EMBERAIDE_PROF").is_ok() && fams[qfam as usize].timestamp_valid_bits > 0 {
             let cap = 65536u32;
             let pool = unsafe { g.dev.create_query_pool(&vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(cap), None) }.map_err(|e| e.to_string())?;
             g.prof = Some(Prof { pool, cap, period_ns: props.limits.timestamp_period as f64, names: Vec::new(), totals: HashMap::new() });
@@ -338,7 +338,7 @@ impl Gpu {
         if g.dot8 && g.add_pipeline("moe_q8", MOE_Q8).is_err() {
             g.dot8 = false;
         }
-        if g.dot8 && std::env::var("LMX_NOMVI").is_err() {
+        if g.dot8 && std::env::var("EMBERAIDE_NOMVI").is_err() {
             for (n, spv) in [("mvi_l8", MVI_L8), ("mvi_l16", MVI_L16), ("mvi_l32", MVI_L32), ("mvi_l64", MVI_L64), ("mvi_l128", MVI_L128), ("mvi_l256", MVI_L256)] {
                 g.add_pipeline(n, spv)?;
             }
@@ -523,7 +523,7 @@ impl Gpu {
     }
 
     pub fn mailbox_buffer(&mut self, size: u64) -> Result<(u64, vk::Buffer, *mut u8), String> {
-        if std::env::var("LMX_MEMTYPES").is_ok() {
+        if std::env::var("EMBERAIDE_MEMTYPES").is_ok() {
             for i in 0..self.mem.memory_type_count {
                 eprintln!("memory type {i}: {:#x}", self.mem.memory_types[i as usize].property_flags.as_raw());
             }
@@ -1143,7 +1143,7 @@ pub fn mv(g: &mut Gpu, w: &GpuWeight, x: u64, y: u64, first_row: usize, rows: us
     static OLD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let q = matches!(w.kind, "mv_q8" | "mv_q4k");
     let push = Push::new().addr(w.qs).addr(w.sc).addr(x).addr(y).u32(w.cols as u32).u32(first_row as u32).u32(accumulate as u32).f32(alpha);
-    if !q || *OLD.get_or_init(|| std::env::var("LMX_OLDMV").is_ok()) {
+    if !q || *OLD.get_or_init(|| std::env::var("EMBERAIDE_OLDMV").is_ok()) {
         g.dispatch(w.kind, &push, rows as u32);
     } else if w.cols <= 512 {
         g.dispatch(if w.kind == "mv_q8" { "mvs_q8" } else { "mvs_q4k" }, &push.u32(rows as u32), rows.div_ceil(8) as u32);
@@ -1276,7 +1276,7 @@ pub fn mm(g: &mut Gpu, w: &GpuWeight, x: u64, y: u64, n: usize, x_stride: usize)
     if kid == 0 && mm_int8(g, w, x, y, n, x_stride) {
         return;
     }
-    if n <= 8 && w.cols % 256 == 0 && !*OLDB.get_or_init(|| std::env::var("LMX_OLDMVB").is_ok()) {
+    if n <= 8 && w.cols % 256 == 0 && !*OLDB.get_or_init(|| std::env::var("EMBERAIDE_OLDMVB").is_ok()) {
         let (pipe, rpw) = match kid { 0 => ("mvb_q8", 32), 1 => ("mvb_bf", 64), 2 => ("mvb_f32", 32), _ => ("mvb_q4k", 32) };
         let wg_rows = w.rows.div_ceil(rpw);
         let chunks = w.cols / 512;
@@ -1308,7 +1308,7 @@ pub fn mm(g: &mut Gpu, w: &GpuWeight, x: u64, y: u64, n: usize, x_stride: usize)
         }
         return;
     }
-    if n <= 8 && w.rows >= 2048 && w.cols >= 1024 && !*OLDN.get_or_init(|| std::env::var("LMX_OLDMVN").is_ok()) {
+    if n <= 8 && w.rows >= 2048 && w.cols >= 1024 && !*OLDN.get_or_init(|| std::env::var("EMBERAIDE_OLDMVN").is_ok()) {
         let mut k0 = 0;
         while k0 < n {
             let cnt = (n - k0).min(4);

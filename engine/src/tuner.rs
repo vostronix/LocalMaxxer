@@ -353,7 +353,7 @@ fn warnings(hw: &HwReport, b: &Budget) -> Vec<Json> {
             }
         }
         if g.vendor_id == 0x1002 && g.coop_matrix_ext && !g.coop_matrix_usable() {
-            add("info", "No matrix cores on this GPU", "Your Radeon has no matrix units, so LocalMaxxer uses its fast int8 dot-product path instead (and ignores the driver's emulated matrix mode).".to_string());
+            add("info", "No matrix cores on this GPU", "Your Radeon has no matrix units, so Emberaide uses its fast int8 dot-product path instead (and ignores the driver's emulated matrix mode).".to_string());
         }
         if g.vendor_id == 0x10DE {
             add("info", "NVIDIA GPU", "Running on Vulkan today; the CUDA fast path arrives in a later phase.".to_string());
@@ -453,7 +453,7 @@ pub fn recommend(hw: &HwReport, bench: Option<&BenchReport>) -> Json {
         .set("models", list)
         .set(
             "estimate_note",
-            "Speeds come from LocalMaxxer's cost model, calibrated on real runs of the engine and scaled by your measured RAM, VRAM and PCIe speeds.",
+            "Speeds come from Emberaide's cost model, calibrated on real runs of the engine and scaled by your measured RAM, VRAM and PCIe speeds.",
         )
 }
 

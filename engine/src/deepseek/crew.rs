@@ -15,7 +15,7 @@ const WORTH: f64 = 0.95;
 
 pub fn hands(perf: usize, all: usize, most: usize) -> usize {
     let calm = perf.saturating_sub(2).min(most).clamp(2, FEW);
-    if std::env::var("LMX_ALLCORES").is_err() {
+    if std::env::var("EMBERAIDE_ALLCORES").is_err() {
         return calm;
     }
     let row = DIM / 256 * 50;

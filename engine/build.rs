@@ -8,9 +8,9 @@ fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let shaders = manifest.join("shaders");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let glslang = std::env::var("LMX_GLSLANG").map(PathBuf::from).unwrap_or_else(|_| manifest.join("..").join("toolchain").join("glslang-16.6.0").join("bin").join("glslang.exe"));
+    let glslang = std::env::var("EMBERAIDE_GLSLANG").map(PathBuf::from).unwrap_or_else(|_| manifest.join("..").join("toolchain").join("glslang-16.6.0").join("bin").join("glslang.exe"));
     println!("cargo:rerun-if-changed=shaders");
-    println!("cargo:rerun-if-env-changed=LMX_GLSLANG");
+    println!("cargo:rerun-if-env-changed=EMBERAIDE_GLSLANG");
     let apple = std::env::var("CARGO_CFG_TARGET_OS").map(|v| v == "macos").unwrap_or(false);
     let mut list = String::new();
     let mut deep = String::new();

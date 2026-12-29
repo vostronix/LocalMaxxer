@@ -1,0 +1,42 @@
+# Packs what scripts/package-flatpak.sh has built into build/flatpak/files.
+# Run that script instead of flatpak-builder.
+app-id: io.github.vostronix.emberaide
+branch: stable
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: emberaide
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  # The engine runs the models with Vulkan.
+  - --device=dri
+  # Model downloads, web lookups and the API server.
+  - --share=network
+  # The AI's file tools, ~/Emberaide and the shared model folder.
+  - --filesystem=home
+
+build-options:
+  # Stripping would break libapp.so, the compiled Dart code.
+  strip: false
+  no-debuginfo: true
+
+modules:
+  - name: emberaide
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib
+      - cp -r bundle /app/lib/emberaide
+      - install -Dm755 emberaide-engine /app/lib/emberaide/engine/emberaide-engine
+      - install -Dm755 emberaide.sh /app/bin/emberaide
+      - install -Dm644 icon.svg /app/share/icons/hicolor/scalable/apps/$FLATPAK_ID.svg
+      - install -Dm644 $FLATPAK_ID.desktop -t /app/share/applications
+      - install -Dm644 $FLATPAK_ID.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 LICENSE -t /app/share/licenses/$FLATPAK_ID
+      # Fails here, and not at the user, when the engine needs a newer system.
+      - /app/lib/emberaide/engine/emberaide-engine --version
+    sources:
+      - type: dir
+        path: ../../build/flatpak/files

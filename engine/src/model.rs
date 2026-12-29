@@ -295,7 +295,7 @@ impl Model {
             ple_mod: meta_arr_u64(meta, &format!("{a}.ple.head_vocab_sizes")),
             ple_eos: opt("ple.eos_token_id", 0)? as u32,
             vocab: t.get("output.weight").or_else(|| t.get("token_embd.weight")).map(|w: &W| w.rows).unwrap_or(0),
-            gate_silu: plain && std::env::var("LMX_GATE_SIGMOID").is_err(),
+            gate_silu: plain && std::env::var("EMBERAIDE_GATE_SIGMOID").is_err(),
             kv_heads,
             shortconv,
             leading_dense: meta_u(meta, a, "leading_dense_block_count").unwrap_or(0),

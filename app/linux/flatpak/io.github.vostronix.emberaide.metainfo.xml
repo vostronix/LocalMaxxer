@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.vostronix.emberaide</id>
+  <name>Emberaide</name>
+  <summary>Fast local AI for everyday GPUs</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.vostronix">
+    <name>Emberaide contributors</name>
+  </developer>
+  <description>
+    <p>Chat with AI models that run on your own computer. The models are downloaded once and then work without the internet.</p>
+  </description>
+  <launchable type="desktop-id">io.github.vostronix.emberaide.desktop</launchable>
+  <url type="homepage">https://github.com/vostronix/LocalMaxxer</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

@@ -1,11 +1,12 @@
 node_modules/
-app/dist/
 engine/target/
 release/
 *.part
 *.gguf
 *.log
-app/ui/js/
 engine/vendor/
 engine/.cargo/
 models/
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/

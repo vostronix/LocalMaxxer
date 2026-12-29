@@ -1,11 +1,18 @@
 [
   {
-    "label": "LocalMaxxer (Flutter, Linux)",
+    "label": "Emberaide (Flutter, Linux)",
     "adapter": "Dart",
     "type": "flutter",
     "request": "launch",
+    "build": {
+      "label": "Build emberaide-engine",
+      "command": "cargo",
+      "args": ["build", "--release"],
+      "cwd": "$ZED_WORKTREE_ROOT/engine",
+      "env": { "EMBERAIDE_GLSLANG": "/usr/bin/glslang" }
+    },
     "program": "lib/main.dart",
-    "cwd": "$ZED_WORKTREE_ROOT/flutter",
+    "cwd": "$ZED_WORKTREE_ROOT/app",
     "useFvm": true,
     "flutterMode": "debug",
     "platform": "desktop",

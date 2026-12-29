@@ -317,7 +317,7 @@ fn mm(g: &mut Gpu, w: &GpuWeight, x: u64, y: u64, n: usize, xs: usize) {
 
 pub(crate) fn debug_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LMX_IMG_DEBUG").is_ok())
+    *ON.get_or_init(|| std::env::var("EMBERAIDE_IMG_DEBUG").is_ok())
 }
 
 pub(crate) fn stats_of(label: &str, v: &[f32]) {

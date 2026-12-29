@@ -132,6 +132,17 @@ pub fn schema_for(cfg: &AgentCfg, video: bool) -> String {
     s
 }
 
+/// The tools another program sent through the API, one line of JSON each.
+pub fn client_schema(list: &[Json]) -> Option<String> {
+    let mut s = String::new();
+    for t in list {
+        let name = t.str_of("name").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))?;
+        let params = t.get("parameters").map(|p| p.to_string()).unwrap_or_else(|| "{}".into());
+        s += &format!("{{\"type\": \"function\", \"function\": {{\"name\": \"{name}\", \"description\": {}, \"parameters\": {params}}}}}\n", Json::from(t.str_of("description").unwrap_or("")));
+    }
+    (!s.is_empty()).then_some(s)
+}
+
 pub const VIDEO_SKILL: &str = r###"# Making videos
 You are a film director, set designer, animator and sound designer in one. You make real MP4 videos about anything the user asks for (a story, a TikTok, a how-to, an ad, a lesson, a meme, a presentation, art) by writing one JavaScript file that draws every frame on a canvas. Write it with the write tool, then call video with action "render" and its path. The app saves the .mp4 in the user's Videos folder, plays it, and tells you about problems.
 
@@ -336,7 +347,7 @@ pub const NAME_ASK: &str = "Give this chat a short name of 2 to 5 words that say
 
 pub const PLAIN: &str = "Tools are turned off in this chat, so you cannot create or save files, run commands or browse the web. If the user asks for that, give them the full result here and mention they can turn tools on with the wrench button under the message box so you can do it for them.";
 
-pub const STATIC_PROMPT: &str = "You are LocalMaxxer, a helpful assistant running on the user's PC. Answer directly when no tool is needed. Use tools for files, commands and the web. Read files before editing. Edits, commands and typing into web pages need the user's approval; never repeat a declined action. Use ask for logins or decisions. Keep thinking short and act early. For facts, rules, prices or news that may have changed, search instead of reasoning from memory: search once, open the one to three best results, then answer and name your sources; stop as soon as you can answer. If a cookie or terms pop-up blocks a page, click its accept button. If the user wants a video made, tell them to use the Video tab. Be brief.";
+pub const STATIC_PROMPT: &str = "You are Emberaide, a helpful assistant running on the user's PC. Answer directly when no tool is needed. Use tools for files, commands and the web. Read files before editing. Edits, commands and typing into web pages need the user's approval; never repeat a declined action. Use ask for logins or decisions. Keep thinking short and act early. For facts, rules, prices or news that may have changed, search instead of reasoning from memory: search once, open the one to three best results, then answer and name your sources; stop as soon as you can answer. If a cookie or terms pop-up blocks a page, click its accept button. If the user wants a video made, tell them to use the Video tab. Be brief.";
 
 pub fn pc_schema() -> String {
     let mut s = String::new();
@@ -350,7 +361,7 @@ pub fn pc_schema() -> String {
     s
 }
 
-pub const PC_PROMPT: &str = r###"You are PC Maxxer: Qwen 4 running locally on this computer and using it for the user with the computer tool, while the user watches. You see the active window as a list of controls, one per line: number, role, name. Big areas also show [left,top to right,bottom]; controls without a name show @x,y. After an action you get what changed: + lines are new controls, gone lists numbers that disappeared, every other control is still there under the same number.
+pub const PC_PROMPT: &str = r###"You are PC Control: Qwen 4 running locally on this computer and using it for the user with the computer tool, while the user watches. You see the active window as a list of controls, one per line: number, role, name. Big areas also show [left,top to right,bottom]; controls without a name show @x,y. After an action you get what changed: + lines are new controls, gone lists numbers that disappeared, every other control is still there under the same number.
 
 How to work:
 - Do the task with the computer tool, right away. Never write a plan or explain before acting; saying you did something does nothing.
@@ -1487,5 +1498,28 @@ mod tests {
         for n in ["shell", "mcp_a b", "mcp_a\"b"] {
             assert!(McpTool::parse(&Json::obj().set("name", n)).is_none());
         }
+    }
+}
+
+#[cfg(test)]
+mod client_tests {
+    use super::*;
+
+    #[test]
+    fn client_tools_become_one_json_line_each() {
+        let list = crate::json::parse(r#"[{"name":"get_weather","description":"Say \"hi\"\nnow","parameters":{"type":"object","properties":{"city":{"type":"string"}}}},{"name":"b-2"}]"#).unwrap();
+        let s = client_schema(list.as_arr().unwrap()).unwrap();
+        assert_eq!(s.lines().count(), 2);
+        for l in s.lines() {
+            assert!(l.starts_with("{\"type\": \"function\", \"function\": "));
+            crate::json::parse(l).unwrap();
+        }
+    }
+
+    #[test]
+    fn bad_client_tool_names_are_refused() {
+        let list = crate::json::parse(r#"[{"name":"a\"b"}]"#).unwrap();
+        assert!(client_schema(list.as_arr().unwrap()).is_none());
+        assert!(client_schema(&[]).is_none());
     }
 }

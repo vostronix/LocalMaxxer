@@ -1,0 +1,11 @@
+[
+  {
+    "label": "Build Flatpak",
+    "command": "./scripts/package-flatpak.sh",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "save": "all",
+    "allow_concurrent_runs": false,
+    "reveal": "always",
+    "hide": "never"
+  }
+]

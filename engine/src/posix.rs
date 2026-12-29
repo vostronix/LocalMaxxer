@@ -138,11 +138,11 @@ pub struct PerfHold(Option<std::process::Child>);
 #[cfg(target_os = "linux")]
 pub fn perf_hold() -> PerfHold {
     use std::process::{Command, Stdio};
-    if std::env::var("LMX_NOPERF").is_ok() {
+    if std::env::var("EMBERAIDE_NOPERF").is_ok() {
         return PerfHold(None);
     }
     let child = Command::new("powerprofilesctl")
-        .args(["launch", "--profile", "performance", "--reason", "Generating a reply", "--appid", "LocalMaxxer", "cat"])
+        .args(["launch", "--profile", "performance", "--reason", "Generating a reply", "--appid", "Emberaide", "cat"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
